@@ -7,15 +7,31 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   build:
-    runs-on: ubuntu-latest
+    name: Compilar jogo Android
+    runs-on: ubuntu-22.04
+
+    env:
+      GODOT_VERSION: 4.3
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
     steps:
-      - name: Baixar arquivos
+      - name: Baixar projeto
         uses: actions/checkout@v4
 
-      - name: Preparar Java
+      - name: Verificar arquivos do jogo
+        run: |
+          echo "Verificando projeto..."
+          test -f godot/project.godot
+          test -f godot/export_presets.cfg
+          echo "Projeto encontrado."
+
+      - name: Configurar Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -23,38 +39,67 @@ jobs:
 
       - name: Configurar Android SDK
         uses: android-actions/setup-android@v3
-          packages: |
-            platform-tools
-            platforms;android-34
-            build-tools;34.0.0
 
+      - name: Aceitar licencas Android
+        run: |
+          yes | sdkmanager --licenses || true
 
+      - name: Instalar componentes Android
+        run: |
+          sdkmanager \
+            "platform-tools" \
+            "platforms;android-34" \
+            "build-tools;34.0.0"
 
       - name: Baixar Godot
         run: |
-          wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip -O godot.zip
-          unzip -q godot.zip -d godot-bin
-          chmod +x godot-bin/Godot_v4.3-stable_linux.x86_64
+          wget -q \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" \
+            -O godot.zip
 
-      - name: Instalar templates
+          unzip -q godot.zip -d godot-bin
+          chmod +x godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64
+
+      - name: Instalar templates Android do Godot
         run: |
-          wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz -O templates.tpz
-          mkdir -p ~/.local/share/godot/export_templates/4.3.stable
+          wget -q \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" \
+            -O templates.tpz
+
+          mkdir -p ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
           unzip -q templates.tpz -d /tmp/godot-templates
-          cp -r /tmp/godot-templates/templates/* ~/.local/share/godot/export_templates/4.3.stable/
+
+          cp -r /tmp/godot-templates/templates/. \
+            ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/
 
       - name: Importar projeto
         run: |
-          godot-bin/Godot_v4.3-stable_linux.x86_64 --headless --editor --path godot --import --quit
+          ./godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64 \
+            --headless \
+            --editor \
+            --path godot \
+            --import \
+            --quit
 
-      - name: Compilar APK
+      - name: Verificar preset Android
         run: |
-          godot-bin/Godot_v4.3-stable_linux.x86_64 --headless --path godot --export-debug "Android" "$GITHUB_WORKSPACE/MundoAbertoOnline.apk"
-          test -s MundoAbertoOnline.apk
+          grep -n "name=\"Android\"" godot/export_presets.cfg
 
-      - name: Disponibilizar APK
+      - name: Gerar APK
+        run: |
+          ./godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64 \
+            --headless \
+            --path godot \
+            --export-debug "Android" \
+            "$GITHUB_WORKSPACE/MundoAbertoOnline.apk"
+
+          test -s "$GITHUB_WORKSPACE/MundoAbertoOnline.apk"
+
+      - name: Publicar APK
         uses: actions/upload-artifact@v4
         with:
           name: Mundo-Aberto-Online-APK
           path: MundoAbertoOnline.apk
+          if-no-files-found: error
+          retention-days: 14
           
