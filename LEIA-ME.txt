@@ -1,0 +1,15 @@
+MUNDO ABERTO ONLINE - PACOTE PARA GERAR APK
+
+O projeto Godot fica na pasta godot/.
+O workflow do GitHub Actions fica em .github/workflows/build-apk.yml.
+Uma cópia visível do mesmo workflow está em WORKFLOW_PARA_GITHUB.yml.
+
+IMPORTANTE:
+- Envie o CONTEÚDO desta pasta para a raiz do repositório GitHub.
+- Preserve a pasta .github (incluindo o ponto no começo) para o GitHub reconhecer o workflow.
+- Se o gerenciador de arquivos Android ocultar .github, use WORKFLOW_PARA_GITHUB.yml como referência para criar o arquivo no GitHub em:
+  .github/workflows/build-apk.yml
+- Depois abra Actions e execute "Gerar APK - Mundo Aberto Online".
+
+O APK só será criado depois que o GitHub Actions terminar com sucesso.
+Este pacote contém o projeto-fonte, não um APK pronto.
