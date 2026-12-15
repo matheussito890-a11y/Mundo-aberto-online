@@ -12,30 +12,33 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     env:
-      GODOT_VERSION: 4.3
-    ANDROID_HOME: /usr/local/lib/android/sdk
+      GODOT_VERSION: '4.3'
+      ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
     steps:
       - name: Baixar arquivos do repositorio
         uses: actions/checkout@v4
 
-      - name: Encontrar projeto Godot
-        id: project
+      - name: Preparar arquivos do jogo
         shell: bash
         run: |
+          set -euxo pipefail
+          if [ -f godot.zip ]; then
+            unzip -o godot.zip -d .
+          fi
           PROJECT_FILE="$(find . -type f -name project.godot -not -path './.git/*' | head -n 1)"
           if [ -z "$PROJECT_FILE" ]; then
-            echo 'ERRO: nao encontrei project.godot no repositorio.'
-            echo 'Envie a pasta godot (com project.godot dentro) para o GitHub.'
-            find . -maxdepth 4 -type f | sort | head -n 100
+            echo 'ERRO: project.godot nao foi encontrado.'
+            echo 'O arquivo godot.zip precisa estar na raiz do repositorio, ou a pasta godot precisa ser enviada.'
+            find . -maxdepth 4 -type f | sort | head -n 150
             exit 1
           fi
           PROJECT_DIR="$(dirname "$PROJECT_FILE")"
-          echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-          echo "Projeto encontrado em: $PROJECT_DIR"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           test -f "$PROJECT_DIR/export_presets.cfg"
           test -f "$PROJECT_DIR/scenes/Main.tscn"
+          echo "Projeto encontrado em $PROJECT_DIR"
 
       - name: Configurar Java
         uses: actions/setup-java@v4
@@ -46,29 +49,28 @@ jobs:
       - name: Configurar Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Aceitar licencas Android
-        run: yes | sdkmanager --licenses || true
-
       - name: Instalar componentes Android
-        run: sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
-
-      - name: Baixar Godot e templates
         run: |
-          wget -q "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" -O godot.zip
-          unzip -q godot.zip -d godot-bin
+          yes | sdkmanager --licenses || true
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Baixar Godot e templates Android
+        run: |
+          wget -q "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" -O godot-engine.zip
+          unzip -q godot-engine.zip -d godot-bin
           chmod +x "godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64"
           wget -q "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" -O templates.tpz
           mkdir -p "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
           unzip -q templates.tpz -d /tmp/godot-templates
           cp -R /tmp/godot-templates/templates/. "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/"
 
-      - name: Importar projeto e verificar scripts
+      - name: Importar projeto
         run: |
-          ./godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --editor --path "${{ steps.project.outputs.dir }}" --import --quit
+          ./godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --editor --path "$PROJECT_DIR" --import --quit
 
-      - name: Exportar APK Android
+      - name: Exportar APK
         run: |
-          ./godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --path "${{ steps.project.outputs.dir }}" --export-debug "Android" "$GITHUB_WORKSPACE/MundoAbertoOnline.apk"
+          ./godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --path "$PROJECT_DIR" --export-debug "Android" "$GITHUB_WORKSPACE/MundoAbertoOnline.apk"
           test -s "$GITHUB_WORKSPACE/MundoAbertoOnline.apk"
 
       - name: Disponibilizar APK
