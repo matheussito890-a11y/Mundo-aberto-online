@@ -1,35 +1,41 @@
-
 name: Gerar APK - Mundo Aberto Online
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [main]
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Compilar jogo Android
     runs-on: ubuntu-22.04
-
     env:
       GODOT_VERSION: 4.3
-      ANDROID_HOME: /usr/local/lib/android/sdk
+    ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
     steps:
-      - name: Baixar projeto
+      - name: Baixar arquivos do repositorio
         uses: actions/checkout@v4
 
-      - name: Verificar arquivos do jogo
+      - name: Encontrar projeto Godot
+        id: project
+        shell: bash
         run: |
-          echo "Verificando projeto..."
-          test -f godot/project.godot
-          test -f godot/export_presets.cfg
-          echo "Projeto encontrado."
+          PROJECT_FILE="$(find . -type f -name project.godot -not -path './.git/*' | head -n 1)"
+          if [ -z "$PROJECT_FILE" ]; then
+            echo 'ERRO: nao encontrei project.godot no repositorio.'
+            echo 'Envie a pasta godot (com project.godot dentro) para o GitHub.'
+            find . -maxdepth 4 -type f | sort | head -n 100
+            exit 1
+          fi
+          PROJECT_DIR="$(dirname "$PROJECT_FILE")"
+          echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+          echo "Projeto encontrado em: $PROJECT_DIR"
+          test -f "$PROJECT_DIR/export_presets.cfg"
+          test -f "$PROJECT_DIR/scenes/Main.tscn"
 
       - name: Configurar Java
         uses: actions/setup-java@v4
@@ -41,65 +47,34 @@ jobs:
         uses: android-actions/setup-android@v3
 
       - name: Aceitar licencas Android
-        run: |
-          yes | sdkmanager --licenses || true
+        run: yes | sdkmanager --licenses || true
 
       - name: Instalar componentes Android
-        run: |
-          sdkmanager \
-            "platform-tools" \
-            "platforms;android-34" \
-            "build-tools;34.0.0"
+        run: sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
-      - name: Baixar Godot
+      - name: Baixar Godot e templates
         run: |
-          wget -q \
-            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" \
-            -O godot.zip
-
+          wget -q "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" -O godot.zip
           unzip -q godot.zip -d godot-bin
-          chmod +x godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64
-
-      - name: Instalar templates Android do Godot
-        run: |
-          wget -q \
-            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" \
-            -O templates.tpz
-
-          mkdir -p ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          chmod +x "godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+          wget -q "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" -O templates.tpz
+          mkdir -p "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
           unzip -q templates.tpz -d /tmp/godot-templates
+          cp -R /tmp/godot-templates/templates/. "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/"
 
-          cp -r /tmp/godot-templates/templates/. \
-            ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/
-
-      - name: Importar projeto
+      - name: Importar projeto e verificar scripts
         run: |
-          ./godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64 \
-            --headless \
-            --editor \
-            --path godot \
-            --import \
-            --quit
+          ./godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --editor --path "${{ steps.project.outputs.dir }}" --import --quit
 
-      - name: Verificar preset Android
+      - name: Exportar APK Android
         run: |
-          grep -n "name=\"Android\"" godot/export_presets.cfg
-
-      - name: Gerar APK
-        run: |
-          ./godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64 \
-            --headless \
-            --path godot \
-            --export-debug "Android" \
-            "$GITHUB_WORKSPACE/MundoAbertoOnline.apk"
-
+          ./godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --path "${{ steps.project.outputs.dir }}" --export-debug "Android" "$GITHUB_WORKSPACE/MundoAbertoOnline.apk"
           test -s "$GITHUB_WORKSPACE/MundoAbertoOnline.apk"
 
-      - name: Publicar APK
+      - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
           name: Mundo-Aberto-Online-APK
           path: MundoAbertoOnline.apk
           if-no-files-found: error
           retention-days: 14
-          
