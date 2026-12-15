@@ -1,0 +1,55 @@
+name: Gerar APK - Mundo Aberto Online
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar projeto
+        uses: actions/checkout@v4
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Instalar componentes Android
+        run: sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Baixar Godot 4.3 e templates Android
+        run: |
+          wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip -O godot.zip
+          unzip -q godot.zip -d godot-bin
+          chmod +x godot-bin/Godot_v4.3-stable_linux.x86_64
+          wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz -O templates.tpz
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.3.stable"
+          unzip -q templates.tpz -d /tmp/godot-templates
+          cp -a /tmp/godot-templates/templates/. "$HOME/.local/share/godot/export_templates/4.3.stable/"
+
+      - name: Importar projeto
+        run: |
+          godot-bin/Godot_v4.3-stable_linux.x86_64 --headless --editor --path "$GITHUB_WORKSPACE/godot" --import --quit
+
+      - name: Validar projeto
+        run: |
+          godot-bin/Godot_v4.3-stable_linux.x86_64 --headless --path "$GITHUB_WORKSPACE/godot" --quit
+
+      - name: Gerar APK
+        run: |
+          godot-bin/Godot_v4.3-stable_linux.x86_64 --headless --path "$GITHUB_WORKSPACE/godot" --export-debug "Android" "$GITHUB_WORKSPACE/MundoAbertoOnline.apk"
+          test -s "$GITHUB_WORKSPACE/MundoAbertoOnline.apk"
+
+      - name: Disponibilizar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Mundo-Aberto-Online-APK
+          path: MundoAbertoOnline.apk
+          if-no-files-found: error
